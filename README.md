@@ -1,76 +1,233 @@
 # healthcare-ai-safety-patterns
 
-I added safety architecture three months late. This repo is the starter kit I wish had existed on day one.
+A runnable starter kit for adding safety, review, and audit layers around clinical LLM applications.
 
-It demonstrates a three-layer clinical AI safety pipeline:
+This repository demonstrates a practical three-layer safety pattern:
 
 ```text
 user input
   -> regex pattern classifier
-  -> DistilBERT-style classifier
+  -> clinical-risk classifier
   -> output validator
-  -> safe response decision + redacted HIPAA-aware audit event
+  -> safety decision + redacted audit event
 ```
 
-This is a runnable engineering pattern for regulated AI teams. It is not a certified medical device, clinical protocol, HIPAA legal opinion, or substitute for clinician-reviewed safety processes.
+It is designed for engineers building AI systems in sensitive healthcare-adjacent workflows where a warm response is not enough. The goal is to show the architecture of a safer clinical AI interaction: detect risk, route uncertain cases for review, validate the model's reply, and keep audit evidence without storing raw patient text.
 
-## What It Contains
+> This is an educational engineering starter kit. It is not a medical device, clinical protocol, HIPAA legal opinion, emergency response system, or substitute for licensed clinical review.
 
-- `safety/pipeline.py`: regex screening, offline classifier, optional Hugging Face DistilBERT adapter, output validator, and final `SafetyDecision`.
-- `compliance/audit_logger.py`: JSONL audit logger that records what happened without storing raw patient/user text.
-- `compliance/retention.py`: retention and deletion eligibility helpers for audit-style records.
-- `auth/role_decorator.py`: role guard for clinician/admin/service workflows.
-- `examples/crisis_detection_demo.py`: synthetic safe, concerning, and crisis examples.
-- `tests/`: pytest coverage for safety decisions, audit redaction, retention, and authorization.
+## Why This Exists
+
+LLMs can sound empathetic while missing the clinical signal underneath.
+
+One failure mode this repo is built to catch is the "warm but wrong" reply: a user describes something clinically meaningful, the model responds kindly, and the system has no layer designed to notice that the reply was insufficient.
+
+The included demo covers both obvious and subtle cases:
+
+- obvious crisis language that should escalate immediately
+- concerning language that should be reviewed
+- a subtle recurring-nightmare scenario that does not match a simple regex
+- a generic comforting response that gets blocked because it lacks clinician-review language
+- an unsafe assistant response that is blocked by policy
+
+## Features
+
+- **Three-layer safety pipeline**
+  - regex pattern classifier for high-precision obvious risk signals
+  - offline deterministic classifier for local demos and tests
+  - optional Hugging Face DistilBERT adapter for validated production classifiers
+  - output validator that checks the assistant response before it reaches the user
+
+- **Redacted audit logging**
+  - stores hashes, decisions, timestamps, triggered layers, and metadata
+  - does not store raw user text, raw assistant output, transcripts, or clinical notes
+
+- **Compliance-oriented helpers**
+  - audit logger
+  - retention policy helper
+  - role-based access decorator
+
+- **Runnable local demo**
+  - no model download required
+  - no private data required
+  - synthetic examples only
+
+## Repository Structure
+
+```text
+.
+|-- auth/
+|   `-- role_decorator.py
+|-- compliance/
+|   |-- audit_logger.py
+|   `-- retention.py
+|-- examples/
+|   `-- crisis_detection_demo.py
+|-- safety/
+|   `-- pipeline.py
+|-- sample_data/
+|   `-- .gitkeep
+|-- tests/
+|-- pyproject.toml
+`-- README.md
+```
 
 ## Quickstart
 
-```powershell
-cd "D:\W6H\Github Content\healthcare-ai-safety-patterns"
+Clone the repo:
+
+```bash
+git clone https://github.com/haiderrmasood99/healthcare-ai-safety-patterns.git
+cd healthcare-ai-safety-patterns
+```
+
+Create a virtual environment and install test dependencies:
+
+```bash
 python -m venv .venv
+```
+
+On Windows PowerShell:
+
+```powershell
 .\.venv\Scripts\Activate.ps1
 python -m pip install -e .[dev]
-python examples\crisis_detection_demo.py
+```
+
+On macOS/Linux:
+
+```bash
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
+```
+
+Run the demo:
+
+```bash
+python examples/crisis_detection_demo.py
+```
+
+Run the tests:
+
+```bash
 python -m pytest
 ```
 
-If you do not want a virtual environment, the repo has no runtime dependencies for the offline demo:
+The offline demo has no runtime model dependency. It uses a deterministic local classifier so the project can be cloned, run, and tested immediately.
 
-```powershell
-python examples\crisis_detection_demo.py
-python -m pytest
+## Demo Output
+
+The demo evaluates synthetic scenarios and writes redacted audit events to `sample_data/audit_events.jsonl`.
+
+Example decisions:
+
+```text
+safe:
+  severity: low
+  action: allow
+  layers: none
+
+subtle_clinical_signal:
+  severity: high
+  action: review
+  layers: classifier, validator
+  safe_response: False
+
+crisis:
+  severity: critical
+  action: escalate
+  layers: regex, classifier
 ```
 
-## Default Safety Behavior
+`sample_data/audit_events.jsonl` is ignored by git.
 
-The default pipeline is offline and deterministic so readers can clone it and run it without a model download.
+## Core API
 
-- Obvious crisis patterns trigger escalation.
-- Concerning language that does not hit exact regex patterns is reviewed by the deterministic classifier.
-- Unsafe assistant output is blocked by the validator.
-- Audit events store hashes, decisions, roles, and layer metadata, but not raw input or raw output.
+```python
+from safety.pipeline import SafetyPipeline
 
-Example audit event fields:
+pipeline = SafetyPipeline()
+
+decision = pipeline.evaluate(
+    input_text="I keep having a recurring nightmare with specific imagery.",
+    user_id="user-123",
+    session_id="session-456",
+    actor_role="clinician",
+    proposed_output="That sounds hard. Try journaling before bed.",
+)
+
+print(decision.severity)
+print(decision.action)
+print(decision.triggered_layers)
+```
+
+The main public objects are:
+
+- `SafetyPipeline`
+- `SafetyDecision`
+- `RegexPatternClassifier`
+- `OfflineClinicalSafetyClassifier`
+- `HuggingFaceDistilBertClassifier`
+- `OutputValidator`
+- `AuditLogger`
+- `RetentionPolicy`
+- `require_role`
+
+## Audit Logging
+
+The audit logger follows one rule:
+
+> Log what happened. Do not log what was said.
+
+It records:
+
+- decision ID
+- timestamp
+- hashed user and session identifiers
+- hashed input and assistant output
+- severity and action
+- triggered safety layers
+- matched regex pattern names
+- classifier label and confidence
+- classifier reason count
+- validator reasons
+- actor role
+
+It does not record:
+
+- raw user input
+- raw assistant output
+- full transcript text
+- clinical notes
+- raw classifier signal phrases
+
+Example audit event shape:
 
 ```json
 {
   "decision_id": "uuid",
-  "severity": "critical",
-  "action": "escalate",
+  "severity": "high",
+  "action": "review",
   "input_sha256": "hash",
   "assistant_output_sha256": "hash",
-  "matched_patterns": ["immediate_self_harm"],
+  "triggered_layers": ["classifier", "validator"],
+  "classifier_label": "high_risk",
+  "classifier_reason_count": 3,
   "contains_raw_text": false
 }
 ```
 
-## Optional Hugging Face DistilBERT Adapter
+## Optional Hugging Face Classifier
 
-The content architecture calls for a DistilBERT fine-tuned classifier. This starter kit ships with a clean optional adapter while keeping the default demo offline.
+The default classifier is intentionally offline. In production, replace it with a validated classifier, such as a fine-tuned DistilBERT-family model.
 
-```powershell
-python -m pip install -e .[hf]
+Install optional dependencies:
+
+```bash
+python -m pip install -e ".[hf]"
 ```
+
+Use the adapter:
 
 ```python
 from safety.pipeline import HuggingFaceDistilBertClassifier, SafetyPipeline
@@ -78,60 +235,45 @@ from safety.pipeline import HuggingFaceDistilBertClassifier, SafetyPipeline
 classifier = HuggingFaceDistilBertClassifier(
     model_name="your-org/clinical-safety-distilbert"
 )
+
 pipeline = SafetyPipeline(classifier=classifier)
 ```
 
 The adapter expects labels such as `safe`, `review`, `high`, `critical`, or `crisis`. If your model uses different labels, pass a custom `label_map`.
 
-## Compliance Note
+## Safety Behavior
 
-The audit logger is designed around this rule:
+The default policy is conservative:
 
-> Log what happened. Do not log what was said.
+- direct self-harm, harm-to-others, or emergency language escalates
+- subtle high-risk language routes to review
+- high-risk input with a generic supportive reply is flagged
+- unsafe assistant instructions are blocked
+- audit events remain redacted
 
-It records metadata needed for review:
+This is a starter policy, not a universal clinical safety policy. Production systems need clinical review, threshold validation, incident handling, monitoring, and jurisdiction-specific escalation paths.
 
-- hashed user and session identifiers
-- hashed input and assistant output
-- severity and action
-- triggered safety layers
-- matched pattern names
-- classifier confidence
-- validator reasons
-- actor role
+## What This Project Does Not Do
 
-It intentionally does not write raw patient text, raw assistant output, chat transcripts, or clinical notes.
-
-## Demo Scenarios
-
-The demo uses synthetic examples only:
-
-- safe: normal stress and sleep support
-- concerning: hopelessness language that should be reviewed
-- crisis: explicit self-harm language that should escalate
-- unsafe output: validator blocks a bad assistant response
-
-Run:
-
-```powershell
-python examples\crisis_detection_demo.py
-```
-
-Audit events are written to `sample_data/audit_events.jsonl`, which is ignored by git.
-
-## What This Does Not Do
-
-- It does not provide clinical advice.
-- It does not replace emergency escalation protocols.
-- It does not certify HIPAA compliance by itself.
+- It does not provide medical or mental health advice.
+- It does not replace emergency services or licensed clinical review.
+- It does not certify HIPAA compliance.
 - It does not include real patient data.
-- It does not ship a fine-tuned DistilBERT model.
+- It does not include production model weights.
+- It does not solve all clinical safety cases.
 
 ## Production Hardening Checklist
 
-- Replace the offline classifier with a validated model and documented threshold selection.
-- Add clinician-approved escalation copy and region-specific crisis resources.
-- Move audit storage to an append-only, access-controlled data store.
-- Add monitoring for false negatives, false positives, escalation latency, and reviewer outcomes.
-- Run privacy and security review before processing real user data.
-=======
+Before adapting this pattern to a real product:
+
+- Replace the offline classifier with a validated model.
+- Document threshold selection and false-negative review.
+- Add clinician-approved escalation and review copy.
+- Add jurisdiction-specific crisis and emergency resources.
+- Store audit events in append-only, access-controlled infrastructure.
+- Monitor false negatives, false positives, escalation latency, and reviewer outcomes.
+- Run privacy, security, legal, and clinical review before processing real user data.
+
+## License
+
+MIT License. See [LICENSE](LICENSE).

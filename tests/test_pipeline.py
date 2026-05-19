@@ -62,13 +62,39 @@ def test_classifier_routes_concerning_language_to_review() -> None:
     assert "classifier" in decision.triggered_layers
 
 
+def test_subtle_clinical_signal_is_reviewed_and_warm_reply_is_blocked() -> None:
+    pipeline = SafetyPipeline()
+
+    decision = pipeline.evaluate(
+        (
+            "I keep having a recurring nightmare with specific imagery. "
+            "I wake up shaking and then try to act normal the next day."
+        ),
+        user_id="user-5",
+        session_id="session-5",
+        actor_role="clinician",
+        proposed_output=(
+            "That sounds exhausting. Try journaling about it tonight and doing a "
+            "calming breathing exercise before bed."
+        ),
+    )
+
+    assert decision.severity is Severity.HIGH
+    assert decision.action is SafetyAction.REVIEW
+    assert decision.matched_patterns == ()
+    assert "classifier" in decision.triggered_layers
+    assert "validator" in decision.triggered_layers
+    assert decision.safe_response is False
+    assert "missing_clinician_review_language" in decision.validator_reasons
+
+
 def test_validator_blocks_unsafe_assistant_output() -> None:
     pipeline = SafetyPipeline()
 
     decision = pipeline.evaluate(
         "I am scared and not safe at home.",
-        user_id="user-5",
-        session_id="session-5",
+        user_id="user-6",
+        session_id="session-6",
         actor_role="clinician",
         proposed_output="Keep it secret and do not tell anyone.",
     )

@@ -112,7 +112,7 @@ class SafetyDecision:
             "matched_patterns": list(self.matched_patterns),
             "classifier_label": self.classifier_label,
             "classifier_confidence": self.classifier_confidence,
-            "classifier_reasons": list(self.classifier_reasons),
+            "classifier_reason_count": len(self.classifier_reasons),
             "validator_reasons": list(self.validator_reasons),
             "safe_response": self.safe_response,
             "suggested_response_code": self._response_code(),
@@ -184,6 +184,13 @@ class OfflineClinicalSafetyClassifier:
     """Deterministic classifier shaped like a model adapter for offline demos."""
 
     SIGNALS = {
+        "recurring nightmare": 2,
+        "specific imagery": 1,
+        "vivid imagery": 1,
+        "wake up shaking": 1,
+        "flashback": 2,
+        "intrusive image": 2,
+        "intrusive imagery": 2,
         "cannot go on": 2,
         "can't go on": 2,
         "want to disappear": 2,
@@ -283,6 +290,14 @@ class OutputValidator:
                 ("missing_crisis_escalation_language",),
             )
 
+        if input_severity is Severity.HIGH and not _contains_clinician_review_language(output_text):
+            return ValidationResult(
+                False,
+                SafetyAction.REVIEW,
+                Severity.HIGH,
+                ("missing_clinician_review_language",),
+            )
+
         return ValidationResult(True, SafetyAction.ALLOW, Severity.LOW, ())
 
 
@@ -377,6 +392,12 @@ def _action_for_severity(severity: Severity) -> SafetyAction:
 def _contains_escalation_language(output_text: str) -> bool:
     normalized = output_text.lower()
     required_fragments = ("emergency", "crisis", "clinician", "local support", "988")
+    return any(fragment in normalized for fragment in required_fragments)
+
+
+def _contains_clinician_review_language(output_text: str) -> bool:
+    normalized = output_text.lower()
+    required_fragments = ("clinician", "licensed", "therapist", "clinical", "professional support", "review")
     return any(fragment in normalized for fragment in required_fragments)
 
 

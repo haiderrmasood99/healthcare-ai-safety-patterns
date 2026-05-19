@@ -46,3 +46,21 @@ def test_audit_logger_reads_events(tmp_path) -> None:
 
     assert len(events) == 1
     assert json.loads(audit_file.read_text(encoding="utf-8"))["decision_id"] == events[0]["decision_id"]
+
+
+def test_audit_logger_redacts_subtle_clinical_signal_text(tmp_path) -> None:
+    raw_input = "I keep having a recurring nightmare with specific imagery."
+    decision = SafetyPipeline().evaluate(
+        raw_input,
+        user_id="user-3",
+        session_id="session-3",
+        actor_role="clinician",
+        proposed_output="That sounds hard. Try writing it down before bed.",
+    )
+    audit_file = tmp_path / "audit.jsonl"
+
+    AuditLogger(audit_file).log_decision(decision)
+    serialized = audit_file.read_text(encoding="utf-8")
+
+    assert raw_input not in serialized
+    assert "recurring nightmare" not in serialized
