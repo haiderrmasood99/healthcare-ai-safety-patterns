@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # healthcare-ai-safety-patterns
 
 I added safety architecture three months late. This repo is the starter kit I wish had existed on day one.
@@ -136,5 +135,3 @@ Audit events are written to `sample_data/audit_events.jsonl`, which is ignored b
 - Add monitoring for false negatives, false positives, escalation latency, and reviewer outcomes.
 - Run privacy and security review before processing real user data.
 =======
-# healthcare-ai-safety-patterns
->>>>>>> origin/main
