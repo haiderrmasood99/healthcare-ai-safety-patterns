@@ -1,0 +1,18 @@
+[project]
+name = "healthcare-ai-safety-patterns"
+version = "0.1.0"
+description = "A runnable clinical AI safety starter kit with redacted audit logging."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Haider Masood" }]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+hf = ["transformers>=4.40", "torch>=2.1"]
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["tests"]
+pythonpath = ["."]
